@@ -29,7 +29,7 @@ struct SettingsView: View {
                                 Text("Unlocked. Thank you!").font(.subheadline).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
+                            Image(systemName: "checkmark.seal.fill").foregroundStyle(Color.rpProof)
                         }
                     } else {
                         Button {
@@ -130,6 +130,8 @@ struct SettingsView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Color.rpGround.ignoresSafeArea())
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -180,15 +182,22 @@ struct PaywallView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 22) {
-                    LogoMark(size: 76)
-                        .padding(.top, 12)
-                    VStack(spacing: 6) {
-                        Text("Roomprint Pro")
-                            .font(.largeTitle.bold())
-                        Text("One purchase. Yours for good.")
-                            .foregroundStyle(.secondary)
+                VStack(spacing: 20) {
+                    VStack(spacing: 14) {
+                        LogoMark(size: 72)
+                        SpecLabel("Roomprint Pro", color: Color.rpPaper.opacity(0.65))
+                        Text("Every home you'll\never need to record.")
+                            .font(.title.weight(.bold))
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("One purchase. Yours for good. No subscription.")
+                            .font(.subheadline)
+                            .foregroundStyle(Color.rpPaper.opacity(0.75))
                     }
+                    .padding(.vertical, 28)
+                    .padding(.horizontal, 20)
+                    .frame(maxWidth: .infinity)
+                    .inkSurface()
 
                     VStack(alignment: .leading, spacing: 18) {
                         benefit("house.and.flag.fill", "Unlimited homes",
@@ -200,15 +209,16 @@ struct PaywallView: View {
                         benefit("tablecells", "Spreadsheet export",
                                 "Open every item in Numbers or Excel.")
                     }
-                    .card()
+                    .card(padding: 20)
 
-                    Text("Free includes 1 home and up to \(AppConfig.freeItemLimit) items.")
+                    Text("Free includes 1 home and up to \(AppConfig.freeItemLimit) items. Room scans are bought separately.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
                 }
-                .padding()
+                .padding(18)
             }
-            .background(Color.rpGround)
+            .background(Color.rpGround.ignoresSafeArea())
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 10) {
                     Button {
@@ -216,24 +226,21 @@ struct PaywallView: View {
                     } label: {
                         Group {
                             if store.purchasing {
-                                ProgressView()
+                                ProgressView().tint(.white)
                             } else if let product = store.product {
                                 Text("Unlock for \(product.displayPrice)")
                             } else {
                                 Text("Unlock Pro")
                             }
                         }
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                    .buttonStyle(SignalButtonStyle())
                     .disabled(store.purchasing)
 
                     Button("Restore purchase") {
                         Task { await store.restore() }
                     }
-                    .font(.footnote)
+                    .font(.footnote.weight(.semibold))
 
                     HStack(spacing: 14) {
                         Link("Privacy policy", destination: AppConfig.privacyURL)
@@ -242,8 +249,10 @@ struct PaywallView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 }
-                .padding()
-                .background(.bar)
+                .padding(.horizontal, 18)
+                .padding(.top, 8)
+                .padding(.bottom, 8)
+                .background(Color.rpGround.opacity(0.94))
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -269,9 +278,10 @@ struct PaywallView: View {
     private func benefit(_ symbol: String, _ title: String, _ detail: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: symbol)
-                .font(.title3)
+                .font(.headline)
                 .foregroundStyle(Color.accentColor)
-                .frame(width: 30)
+                .frame(width: 40, height: 40)
+                .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.headline)
                 Text(detail).font(.subheadline).foregroundStyle(.secondary)

@@ -13,6 +13,8 @@ final class Home {
     var lossCause: String = ""
     var lossDate: Date? = nil
     var claimNumber: String = ""
+    /// Last time a full record (PDF or spreadsheet) left the phone. Feeds Claim Readiness.
+    var lastExportedAt: Date? = nil
     @Relationship(deleteRule: .cascade, inverse: \Room.home)
     var rooms: [Room] = []
 
@@ -124,12 +126,25 @@ extension Home {
     var claimedItems: [Item] { allItems.filter { $0.isClaimed } }
     var claimedValue: Double { claimedItems.reduce(0) { $0 + $1.totalValue } }
     var emptyRoomCount: Int { rooms.filter { $0.items.isEmpty }.count }
+    /// Newest item's date: how fresh the record is.
+    var lastAddedAt: Date? { allItems.map(\.createdAt).max() }
+    /// Stable key for remembering which home was open last.
+    var key: String { String(Int(createdAt.timeIntervalSince1970 * 1000)) }
 }
 
 extension Room {
     var totalValue: Double { items.reduce(0) { $0 + $1.totalValue } }
     var itemCount: Int { items.reduce(0) { $0 + $1.quantity } }
     var sortedItems: [Item] { items.sorted { $0.createdAt > $1.createdAt } }
+    var provenCount: Int { items.filter { $0.hasProof }.count }
+    /// 0...1: how complete this room is (has items; each item named, valued, photographed and proven).
+    var completeness: Double {
+        guard !items.isEmpty else { return 0 }
+        let points = items.reduce(0.0) { sum, item in
+            sum + (item.needsDetails ? 0 : 0.4) + (item.photos.isEmpty ? 0 : 0.2) + (item.hasProof ? 0.4 : 0)
+        }
+        return points / Double(items.count)
+    }
 }
 
 extension Item {

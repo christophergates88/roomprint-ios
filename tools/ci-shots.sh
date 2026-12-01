@@ -22,7 +22,7 @@ xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifi
 xcrun simctl install "$UDID" "$APP"
 # First-boot system banners (for example "Ready for Apple Intelligence") show up in the first minute or so.
 # Open the app once and let them pass before any screenshot.
-xcrun simctl launch "$UDID" "$BUNDLE" -RPDemo -RPScreen homes >/dev/null
+xcrun simctl launch "$UDID" "$BUNDLE" -RPDemo -RPScreen home >/dev/null
 sleep 45
 
 shoot() {
@@ -31,12 +31,16 @@ shoot() {
   sleep "$wait"
   xcrun simctl io "$UDID" screenshot --type=png "ci/shots/$name.png" >/dev/null 2>&1 && echo "$(date -u +%T) shot: $name"
 }
-shoot onboarding 6
-shoot homes 7
+shoot onboarding 7
 shoot home 8
+shoot readiness 9
 shoot room 9
+shoot empty-room 9
+shoot picker 9
 shoot scan 10
+shoot working 10
 shoot review 10
+shoot search 9
 shoot pdf 12
 # Keep the PDF the app just made: it becomes the sample record on getroomprint.com.
 DATA="$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data 2>/dev/null)"
@@ -45,9 +49,11 @@ find "$DATA/tmp" -maxdepth 1 -name '*.pdf' -exec cp {} ci/shots/sample-record.pd
 shoot export 9
 shoot coverage 9
 shoot claim 9
+shoot paywall 9
 # Dark mode: any unknown screen name opens the home screen.
 xcrun simctl ui "$UDID" appearance dark || true
 shoot home-dark 8
 shoot room-dark 9
+shoot review-dark 10
 xcrun simctl shutdown "$UDID" || true
 ls -la ci/shots

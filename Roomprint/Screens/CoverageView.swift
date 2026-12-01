@@ -86,7 +86,7 @@ struct CoverageView: View {
         .foregroundStyle(Color.rpVellum)
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.rpNavy, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .inkSurface(radius: 24)
     }
 
     private func label(_ title: String, _ value: String, trailing: Bool = false) -> some View {
@@ -200,7 +200,7 @@ struct CoverageBar: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.16))
                 Capsule()
-                    .fill(total > limit ? Color.rpRecord : Color.green)
+                    .fill(total > limit ? Color.rpRecord : Color.rpProof)
                     .frame(width: max(8, width * total / scale))
                 Rectangle()
                     .fill(Color.rpVellum)

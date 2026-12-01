@@ -5,7 +5,7 @@ name: iOS build and screenshots
 
 on:
   push:
-    branches: [main]
+    branches: [main, "redesign/**"]
     paths:
       - "Roomprint/**"
       - "Roomprint.xcodeproj/**"

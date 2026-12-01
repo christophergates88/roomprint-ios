@@ -2,7 +2,8 @@ import SwiftUI
 import SwiftData
 import UIKit
 
-/// One room: its items, plus Snap and Add buttons.
+/// One room: its value and how complete it is, the items (filter, move, duplicate), things often missed,
+/// and Scan / Snap / Add always in reach.
 struct RoomDetailView: View {
     @Bindable var room: Room
     @Environment(\.modelContext) private var context
@@ -10,6 +11,14 @@ struct RoomDetailView: View {
     @Environment(ScanStore.self) private var scans
     @Environment(\.dismiss) private var dismiss
 
+    enum Filter: String, CaseIterable, Identifiable {
+        case newest = "Newest"
+        case value = "Most valuable"
+        case needsProof = "Needs proof"
+        var id: String { rawValue }
+    }
+
+    @State private var filter: Filter = .newest
     @State private var editingItem: Item?
     @State private var addingItem = false
     @State private var snapping = false
@@ -29,11 +38,12 @@ struct RoomDetailView: View {
                 itemList
             }
         }
-        .background(Color.rpGround)
+        .background(Color.rpGround.ignoresSafeArea())
         .navigationTitle(room.name)
+        .navigationBarTitleDisplayMode(.large)
         .safeAreaInset(edge: .bottom) { actionBar }
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
+            ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Rename room", systemImage: "pencil") {
                         newName = room.name
@@ -43,18 +53,13 @@ struct RoomDetailView: View {
                         confirmDelete = true
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis")
                 }
                 .accessibilityLabel("More")
-
-                // An explicit way out. The back arrow reads as "undo" to some people;
-                // Done says the work is kept.
-                Button("Done") { dismiss() }
-                    .fontWeight(.semibold)
             }
         }
         .sheet(item: $editingItem) { item in
-            ItemEditorView(room: room, item: item)
+            ItemEditorView(room: item.room ?? room, item: item)
         }
         .sheet(isPresented: $addingItem) {
             ItemEditorView(room: room, item: nil)
@@ -64,7 +69,7 @@ struct RoomDetailView: View {
         .fullScreenCover(isPresented: $scanning) { ScanView(room: room) }
         .onAppear {
             // Screenshot/demo mode: open the scan screens on their own.
-            if Demo.isOn && !demoOpened && (Demo.screen == "review" || Demo.screen == "scan") {
+            if Demo.isOn && !demoOpened && ["review", "scan", "working"].contains(Demo.screen) {
                 demoOpened = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { scanning = true }
             }
@@ -96,32 +101,79 @@ struct RoomDetailView: View {
 
     // MARK: Pieces
 
+    private var shownItems: [Item] {
+        switch filter {
+        case .newest: return room.sortedItems
+        case .value: return room.items.sorted { $0.totalValue > $1.totalValue }
+        case .needsProof: return room.items.filter { !$0.hasProof }.sorted { $0.totalValue > $1.totalValue }
+        }
+    }
+
+    private var otherRooms: [Room] {
+        (room.home?.sortedRooms ?? []).filter { $0.persistentModelID != room.persistentModelID }
+    }
+
     private var itemList: some View {
         List {
             Section {
-                ForEach(room.sortedItems) { item in
+                RoomHeader(room: room)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+            }
+
+            Section {
+                Picker("Show", selection: $filter) {
+                    ForEach(Filter.allCases) { option in
+                        Text(option.rawValue).tag(option)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+            }
+
+            Section {
+                if shownItems.isEmpty {
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.seal.fill").foregroundStyle(Color.rpProof)
+                        Text("Everything in this room has proof.")
+                            .font(.subheadline)
+                    }
+                    .padding(.vertical, 6)
+                    .listRowBackground(Color.rpCard)
+                }
+                ForEach(shownItems) { item in
                     Button {
                         editingItem = item
                     } label: {
                         ItemRow(item: item)
                     }
                     .buttonStyle(.plain)
-                }
-                .onDelete { offsets in
-                    let items = room.sortedItems
-                    for index in offsets {
-                        context.delete(items[index])
+                    .listRowBackground(Color.rpCard)
+                    .swipeActions(edge: .trailing) {
+                        Button(role: .destructive) {
+                            withAnimation { context.delete(item) }
+                        } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                    }
+                    .contextMenu {
+                        Button("Edit", systemImage: "pencil") { editingItem = item }
+                        if !otherRooms.isEmpty {
+                            Menu("Move to", systemImage: "arrow.right.square") {
+                                ForEach(otherRooms) { other in
+                                    Button(other.name, systemImage: other.symbol) { move(item, to: other) }
+                                }
+                            }
+                        }
+                        Button("Duplicate", systemImage: "plus.square.on.square") { duplicate(item) }
+                        Button("Delete", systemImage: "trash", role: .destructive) {
+                            withAnimation { context.delete(item) }
+                        }
                     }
                 }
-            } header: {
-                HStack {
-                    Text(room.itemCount == 1 ? "1 item" : "\(room.itemCount) items")
-                    Spacer()
-                    Text(Money.string(room.totalValue))
-                        .monospacedDigit()
-                }
-                .font(.subheadline.weight(.semibold))
-                .textCase(nil)
+            } footer: {
+                Text("Touch and hold an item to move it to another room or duplicate it.")
             }
 
             // Cameras miss what's in drawers and cabinets. One tap adds a typical estimate to adjust.
@@ -134,95 +186,120 @@ struct RoomDetailView: View {
                                 Button {
                                     addMissed(suggestion)
                                 } label: {
-                                    HStack(spacing: 6) {
-                                        Image(systemName: "plus")
-                                            .font(.caption.weight(.bold))
+                                    HStack(spacing: 8) {
+                                        ItemArt(data: nil, name: suggestion.name, size: 30)
                                         VStack(alignment: .leading, spacing: 0) {
-                                            Text(suggestion.name).font(.subheadline.weight(.semibold))
+                                            Text(suggestion.name)
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(Color.primary)
                                             Text("about \(Money.string(suggestion.value))")
                                                 .font(.caption)
                                                 .foregroundStyle(.secondary)
                                         }
+                                        Image(systemName: "plus.circle.fill")
+                                            .foregroundStyle(Color.accentColor)
                                     }
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 8)
-                                    .background(Color.accentColor.opacity(0.10), in: Capsule())
+                                    .padding(.leading, 6)
+                                    .padding(.trailing, 12)
+                                    .padding(.vertical, 6)
+                                    .background(Color.rpCard, in: Capsule())
+                                    .overlay(Capsule().strokeBorder(Color.rpHairline, lineWidth: 1))
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.pressable)
                             }
                         }
                         .padding(.vertical, 2)
                     }
-                    .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 0))
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                    .listRowBackground(Color.clear)
                 } header: {
                     Text("Often missed here")
                         .textCase(nil)
                 } footer: {
-                    Text("Tap to add one with a typical value, then tap the item to make it match yours.")
+                    Text("Drawers and cupboards don't show on camera. Tap to add a typical value, then adjust it.")
                 }
             }
         }
+        .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
+        .contentMargins(.bottom, 20, for: .scrollContent)
     }
 
     private var emptyState: some View {
-        VStack(spacing: 16) {
-            Spacer()
-            Image(systemName: room.symbol)
-                .font(.system(size: 52, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 96, height: 96)
-                .background(Color.accentColor.opacity(0.12), in: Circle())
-            Text("Nothing in \(room.name) yet")
-                .font(.title3.bold())
-                .multilineTextAlignment(.center)
-            Text("Tap Scan room, film a slow walkthrough, and approve the list it finds. Snap item and Add item are for single things, like one new purchase.")
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
-            Spacer()
-            Spacer()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 16) {
+                    ViewfinderArt(symbol: room.symbol)
+                        .frame(height: 220)
+                    SpecLabel("Not filmed yet", color: Color.rpPaper.opacity(0.65))
+                    Text("Film the \(room.name.lowercased()) once.\nWe'll list what's in it.")
+                        .font(.title2.weight(.bold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Walk slowly, pause on labels of anything expensive, and approve the list before anything is saved.")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.rpPaper.opacity(0.78))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(20)
+                .inkSurface()
+
+                let missed = MissedItem.suggestions(for: room)
+                if !missed.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        SpecLabel("Or start with what's usually here")
+                        ForEach(missed.prefix(4)) { suggestion in
+                            Button { addMissed(suggestion) } label: {
+                                HStack(spacing: 12) {
+                                    ItemArt(data: nil, name: suggestion.name, size: 40)
+                                    Text(suggestion.name)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(Color.primary)
+                                    Spacer()
+                                    Text("about \(Money.string(suggestion.value))")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                    Image(systemName: "plus.circle.fill")
+                                        .foregroundStyle(Color.accentColor)
+                                }
+                                .card(padding: 12, radius: 16)
+                            }
+                            .buttonStyle(.pressable)
+                        }
+                    }
+                }
+            }
+            .padding(18)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var actionBar: some View {
-        VStack(spacing: 10) {
+        HStack(spacing: 12) {
+            circleButton("camera.fill", label: "Snap one item", action: startSnap)
             Button(action: startScan) {
-                Label("Scan room", systemImage: "video.badge.waveform.fill")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(.rpRecordDeep)
-
-            HStack(spacing: 12) {
-                Button(action: startSnap) {
-                    Label("Snap item", systemImage: "camera.fill")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
+                HStack(spacing: 10) {
+                    RecordDot(size: 20)
+                    Text(room.items.isEmpty ? "Scan this room" : "Scan again")
                 }
-                .buttonStyle(.bordered)
-
-                Button(action: startAdd) {
-                    Label("Add item", systemImage: "plus")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
             }
-
-            Text("Everything is saved automatically. Done just goes back.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity)
-                .multilineTextAlignment(.center)
+            .buttonStyle(SignalButtonStyle())
+            circleButton("plus", label: "Add an item by hand", action: startAdd)
         }
-        .controlSize(.large)
-        .padding(.horizontal)
-        .padding(.top, 10)
+        .padding(.horizontal, 18)
         .padding(.bottom, 6)
-        .background(.bar)
+    }
+
+    private func circleButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.headline)
+                .foregroundStyle(Color.primary)
+                .frame(width: 54, height: 54)
+                .background(Color.rpCard, in: Circle())
+                .overlay(Circle().strokeBorder(Color.rpHairline, lineWidth: 1))
+                .shadow(color: .black.opacity(0.08), radius: 10, x: 0, y: 4)
+        }
+        .buttonStyle(.pressable)
+        .accessibilityLabel(label)
     }
 
     // MARK: Actions
@@ -241,6 +318,40 @@ struct RoomDetailView: View {
         if canAddItem { snapping = true } else { showPaywall = true }
     }
 
+    private func startAdd() {
+        if canAddItem { addingItem = true } else { showPaywall = true }
+    }
+
+    private func move(_ item: Item, to other: Room) {
+        withAnimation { item.room = other }
+        Haptics.success()
+    }
+
+    private func duplicate(_ item: Item) {
+        guard canAddItem else {
+            showPaywall = true
+            return
+        }
+        let copy = Item()
+        copy.name = item.name
+        copy.brand = item.brand
+        copy.modelNumber = item.modelNumber
+        copy.quantity = item.quantity
+        copy.unitValue = item.unitValue
+        copy.purchasePrice = item.purchasePrice
+        copy.purchaseDate = item.purchaseDate
+        copy.notes = item.notes
+        // A serial number and receipt belong to one unit, so the copy starts without them.
+        context.insert(copy)
+        copy.room = room
+        for photo in item.sortedPhotos where photo.kind == PhotoKind.item.rawValue {
+            let picture = ItemPhoto(data: photo.data, thumb: photo.thumb, kind: .item)
+            context.insert(picture)
+            picture.item = copy
+        }
+        Haptics.tap()
+    }
+
     /// Adds a commonly forgotten thing with a starting estimate the owner can correct.
     private func addMissed(_ suggestion: MissedItem) {
         guard canAddItem else {
@@ -254,10 +365,6 @@ struct RoomDetailView: View {
         context.insert(item)
         item.room = room
         Haptics.tap()
-    }
-
-    private func startAdd() {
-        if canAddItem { addingItem = true } else { showPaywall = true }
     }
 
     /// Saves one snapped photo as a new item. Returns false to stop the camera.
@@ -278,37 +385,122 @@ struct RoomDetailView: View {
     }
 }
 
+/// The room's value and how complete it is.
+struct RoomHeader: View {
+    let room: Room
+    @State private var shownValue: Double = 0
+    @State private var shownComplete: Double = 0
+
+    var body: some View {
+        let missingProof = room.items.filter { !$0.hasProof }.count
+        let withPhotos = room.items.filter { !$0.photos.isEmpty }.count
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .center, spacing: 14) {
+                VStack(alignment: .leading, spacing: 6) {
+                    SpecLabel("Room value", color: Color.rpPaper.opacity(0.62))
+                    Text(Money.string(shownValue))
+                        .font(.rpNumber(34))
+                        .monospacedDigit()
+                        .contentTransition(.numericText(value: shownValue))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    Text(room.itemCount == 1 ? "1 item" : "\(room.itemCount) items")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.rpPaper.opacity(0.72))
+                }
+                Spacer()
+                ZStack {
+                    ProgressRing(progress: shownComplete, lineWidth: 7,
+                                 tint: readinessTint(Int(room.completeness * 100)))
+                    Text("\(Int((shownComplete * 100).rounded()))%")
+                        .font(.rpNumber(17))
+                        .monospacedDigit()
+                        .contentTransition(.numericText(value: shownComplete))
+                }
+                .frame(width: 66, height: 66)
+            }
+            HStack(spacing: 6) {
+                StatusChip(text: "\(room.provenCount) proven", symbol: "checkmark.seal.fill", kind: .onInk)
+                if missingProof > 0 {
+                    StatusChip(text: "\(missingProof) need proof", kind: .onInk)
+                }
+                StatusChip(text: "\(withPhotos) photos", symbol: "photo", kind: .onInk)
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(18)
+        .inkSurface(radius: 24)
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+        .onAppear(perform: animate)
+        .onChange(of: room.totalValue) { animate() }
+        .onChange(of: room.completeness) { animate() }
+    }
+
+    private func animate() {
+        withAnimation(.spring(duration: 1.0, bounce: 0.15)) {
+            shownValue = room.totalValue
+            shownComplete = room.completeness
+        }
+    }
+}
+
 struct ItemRow: View {
     let item: Item
+    var showRoom = false
 
     var body: some View {
         HStack(spacing: 14) {
-            Thumb(data: item.coverThumb, size: 56)
+            ItemArt(data: item.coverThumb, name: item.name, size: 54)
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.displayName)
                     .font(.headline)
                     .foregroundStyle(item.name.trimmed.isEmpty ? Color.secondary : Color.primary)
                     .lineLimit(1)
                 if item.needsDetails {
-                    Text("Add details")
+                    Text("Add a name and value")
                         .font(.subheadline)
-                        .foregroundStyle(Color.orange)
+                        .foregroundStyle(Color.rpCaution)
+                } else if showRoom, let room = item.room {
+                    Text([room.name, item.detailLine].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 } else if !item.detailLine.isEmpty {
                     Text(item.detailLine)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                } else if !item.hasProof {
+                    Text("No serial or receipt yet")
+                        .font(.subheadline)
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
                 }
             }
             Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 4) {
+            VStack(alignment: .trailing, spacing: 5) {
                 Text(Money.string(item.totalValue))
                     .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
-                if item.hasProof {
-                    Image(systemName: "checkmark.seal.fill")
-                        .foregroundStyle(.green)
-                        .accessibilityLabel("Has proof")
+                HStack(spacing: 4) {
+                    if item.quantity > 1 {
+                        Text("×\(item.quantity)")
+                            .font(.caption.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    if item.isClaimed {
+                        Image(systemName: "flame.fill")
+                            .font(.caption)
+                            .foregroundStyle(Color.rpSignal)
+                            .accessibilityLabel("On the claim list")
+                    }
+                    if item.hasProof {
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(.caption)
+                            .foregroundStyle(Color.rpProof)
+                            .accessibilityLabel("Has proof")
+                    }
                 }
             }
         }

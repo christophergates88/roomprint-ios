@@ -2,167 +2,305 @@ import SwiftUI
 import SwiftData
 import StoreKit
 
-/// One home: the total, then a grid of rooms.
+/// One home: the value and its Claim Readiness, the next best step, rooms, where the value is, and tools.
+/// A floating Scan button is always in reach.
 struct HomeDetailView: View {
     @Bindable var home: Home
+    var homes: [Home] = []
+    var onSwitch: (Home) -> Void = { _ in }
+    var onAddHome: () -> Void = {}
+    var onDelete: (Home) -> Void = { _ in }
+
     @Environment(\.modelContext) private var context
-    @Environment(\.dismiss) private var dismiss
+    @Environment(ScanStore.self) private var scans
+    @Environment(\.requestReview) private var requestReview
+    @AppStorage("rp.askedForReview") private var askedForReview = false
+    @AppStorage("rp.exportedOnce") private var exportedOnce = false
+
     @State private var showAddRoom = false
     @State private var showExport = false
     @State private var showEdit = false
     @State private var showReview = false
-    @State private var confirmDelete = false
-    @State private var demoPDF: IdentifiedURL?
     @State private var showCoverage = false
     @State private var showClaim = false
+    @State private var showReadiness = false
+    @State private var showScanPicker = false
+    @State private var showSearch = false
+    @State private var showSettings = false
+    @State private var showScanCredits = false
+    @State private var showPaywall = false
+    @State private var confirmDelete = false
+    @State private var editingItem: Item?
+    @State private var scanRoom: Room?
+    /// Something chosen inside a sheet, run once that sheet has closed.
+    @State private var queued: Readiness.Action?
+    @State private var demoPDF: IdentifiedURL?
     @State private var demoShown = false
-    @Environment(\.requestReview) private var requestReview
-    @AppStorage("rp.askedForReview") private var askedForReview = false
 
     private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
     var body: some View {
+        let readiness = Readiness(home: home)
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                SummaryCard(home: home, onReview: { showReview = true })
+            VStack(alignment: .leading, spacing: 22) {
+                header
+
+                Button { showReadiness = true } label: {
+                    HomeHero(home: home, readiness: readiness)
+                }
+                .buttonStyle(.pressable)
+                .accessibilityHint("Shows what makes up your Claim Readiness")
+
+                if let step = readiness.next {
+                    NextStepCard(step: step) { perform(step.action) }
+                } else if home.itemCount > 0 {
+                    ClaimReadyCard()
+                }
+
+                roomsSection
 
                 if home.totalValue > 0 {
-                    Button { showCoverage = true } label: { CoverageCard(home: home) }
-                        .buttonStyle(.plain)
+                    ValueSplit(home: home)
                 }
 
-                Text("Rooms")
-                    .font(.title3.bold())
-                    .padding(.top, 4)
+                toolsSection
 
-                LazyVGrid(columns: columns, spacing: 12) {
-                    ForEach(home.sortedRooms) { room in
-                        NavigationLink(value: room) {
-                            RoomTile(room: room)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    Button {
-                        showAddRoom = true
-                    } label: {
-                        AddRoomTile()
-                    }
-                    .buttonStyle(.plain)
+                HStack(spacing: 6) {
+                    Image(systemName: "lock.fill")
+                    Text("Private. Saved only on this iPhone, as you go.")
                 }
-
-                // Computed from the record itself: where the owner is leaving value
-                // uncounted or unproven, each one tappable.
-                if !tips.isEmpty {
-                    Text("Ways to add value")
-                        .font(.title3.bold())
-                        .padding(.top, 8)
-                    VStack(spacing: 10) {
-                        ForEach(tips) { tip in
-                            tipRow(tip)
-                        }
-                    }
-                }
-
-                if home.itemCount > 0 {
-                    Button { showClaim = true } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "flame.fill")
-                                .font(.title3)
-                                .foregroundStyle(Color.rpRecordDeep)
-                                .frame(width: 40, height: 40)
-                                .background(Color.rpRecordDeep.opacity(0.12), in: Circle())
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(home.claimedItems.isEmpty ? "Had a fire, theft or storm?" : "Your claim list: \(Money.string(home.claimedValue))")
-                                    .font(.headline)
-                                    .multilineTextAlignment(.leading)
-                                Text(home.claimedItems.isEmpty
-                                     ? "Mark what was lost and get the list your insurer asks for."
-                                     : "\(home.claimedItems.count) entries marked lost or damaged. Open to send it.")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                                    .multilineTextAlignment(.leading)
-                            }
-                            Spacer(minLength: 6)
-                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
-                        }
-                        .card()
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.top, 8)
-                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 4)
             }
-            .padding()
+            .padding(.horizontal, 18)
+            .padding(.top, 4)
+            .padding(.bottom, 24)
         }
-        .background(Color.rpGround)
+        .scrollIndicators(.hidden)
+        .background(Color.rpGround.ignoresSafeArea())
         .navigationTitle(home.name)
         .navigationBarTitleDisplayMode(.inline)
-        // A labeled button for the app's whole point. The toolbar share icon stays,
-        // but not everyone reads that symbol as "get my record out".
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 8) {
-                Button {
-                    showExport = true
-                } label: {
-                    Label("Save or share the record (PDF)", systemImage: "square.and.arrow.up")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(home.itemCount == 0)
-
-                Text("Everything is saved automatically as you go.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal)
-            .padding(.top, 10)
-            .padding(.bottom, 6)
-            .background(.bar)
-        }
-        .navigationDestination(isPresented: $showReview) {
-            ReviewView(home: home)
-        }
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                Color.clear.frame(width: 1, height: 1)
+            }
+            ToolbarItem(placement: .topBarLeading) {
+                Button { showSettings = true } label: { Image(systemName: "gearshape") }
+                    .accessibilityLabel("Settings")
+            }
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button {
-                    showExport = true
-                } label: {
-                    Image(systemName: "square.and.arrow.up")
-                }
-                .accessibilityLabel("Export")
+                Button { showSearch = true } label: { Image(systemName: "magnifyingglass") }
+                    .accessibilityLabel("Search items")
                 Menu {
-                    Button("Edit home", systemImage: "pencil") { showEdit = true }
+                    Button("Save or share the record", systemImage: "square.and.arrow.up") { showExport = true }
                     Button("Coverage check", systemImage: "checkmark.shield") { showCoverage = true }
-                    Button("Claim list", systemImage: "flame") { showClaim = true }
+                    Button("Claim mode", systemImage: "flame") { showClaim = true }
+                    Divider()
+                    Button("Add a room", systemImage: "plus.square") { showAddRoom = true }
+                    Button("Edit home", systemImage: "pencil") { showEdit = true }
                     Button("Delete home", systemImage: "trash", role: .destructive) { confirmDelete = true }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis")
                 }
                 .accessibilityLabel("More")
             }
         }
-        .sheet(isPresented: $showAddRoom) { AddRoomSheet(home: home) }
+        .safeAreaInset(edge: .bottom) { scanButton }
+        .navigationDestination(isPresented: $showReview) { ReviewView(home: home) }
+        .sheet(isPresented: $showAddRoom, onDismiss: runQueued) { AddRoomSheet(home: home) }
         .sheet(isPresented: $showCoverage) { CoverageView(home: home) }
         .sheet(isPresented: $showClaim) { ClaimView(home: home) }
+        .sheet(isPresented: $showEdit) { EditHomeSheet(home: home) }
+        .sheet(isPresented: $showSettings) { SettingsView() }
+        .sheet(isPresented: $showScanCredits) { ScanCreditsView() }
+        .sheet(isPresented: $showPaywall) { PaywallView() }
+        .sheet(isPresented: $showExport, onDismiss: askForReviewOnce) { ExportView(home: home) }
+        .sheet(isPresented: $showReadiness, onDismiss: runQueued) {
+            ReadinessView(home: home) { action in queued = action }
+        }
+        .sheet(isPresented: $showScanPicker, onDismiss: runQueued) {
+            ScanRoomPicker(home: home) { room in queued = .scan(room) }
+        }
+        .sheet(isPresented: $showSearch, onDismiss: runQueued) {
+            SearchView(home: home) { item in queued = .item(item) }
+        }
+        .sheet(item: $editingItem) { item in
+            if let room = item.room {
+                ItemEditorView(room: room, item: item)
+            }
+        }
         .sheet(item: $demoPDF) { file in
             PDFPreviewView(url: file.url, title: "\(home.name) record")
         }
-        .onAppear(perform: showDemoScreen)
-        .sheet(isPresented: $showExport, onDismiss: askForReviewOnce) { ExportView(home: home) }
-        .sheet(isPresented: $showEdit) { EditHomeSheet(home: home) }
+        .fullScreenCover(item: $scanRoom) { room in
+            ScanView(room: room)
+        }
         .confirmationDialog("Delete \(home.name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete home and everything in it", role: .destructive) {
-                let doomed = home
-                dismiss()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    context.delete(doomed)
-                }
-            }
+            Button("Delete home and everything in it", role: .destructive) { onDelete(home) }
         } message: {
             Text("This removes every room, item and photo for this home. It can't be undone.")
         }
+        .onAppear(perform: showDemoScreen)
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            SpecLabel(homes.count > 1 ? "Home record · \(homes.count) homes" : "Home record")
+            Menu {
+                ForEach(homes) { other in
+                    Button {
+                        if other.key != home.key { onSwitch(other) }
+                    } label: {
+                        if other.key == home.key {
+                            Label(other.name, systemImage: "checkmark")
+                        } else {
+                            Text(other.name)
+                        }
+                    }
+                }
+                Divider()
+                Button("Add a home", systemImage: "plus", action: onAddHome)
+                Button("Edit this home", systemImage: "pencil") { showEdit = true }
+            } label: {
+                HStack(spacing: 8) {
+                    Text(home.name)
+                        .font(.largeTitle.weight(.bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    Image(systemName: "chevron.down")
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(.secondary)
+                }
+                .foregroundStyle(Color.primary)
+                .contentShape(Rectangle())
+            }
+            .accessibilityHint("Switch homes")
+            if !home.address.trimmed.isEmpty {
+                Text(home.address)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    // MARK: Rooms
+
+    private var roomsSection: some View {
+        let rooms = home.sortedRooms
+        let recorded = rooms.filter { !$0.items.isEmpty }.count
+        return VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "Rooms", trailing: rooms.isEmpty ? nil : "\(recorded) of \(rooms.count) recorded")
+            LazyVGrid(columns: columns, spacing: 12) {
+                ForEach(rooms.indices, id: \.self) { index in
+                    let room = rooms[index]
+                    NavigationLink(value: room) {
+                        RoomTile(room: room, number: index + 1)
+                    }
+                    .buttonStyle(.pressable)
+                    .contextMenu {
+                        Button("Scan this room", systemImage: "video.fill") { beginScan(room) }
+                    }
+                }
+                Button { showAddRoom = true } label: { AddRoomTile() }
+                    .buttonStyle(.pressable)
+            }
+        }
+    }
+
+    // MARK: Tools
+
+    private var toolsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "Protect")
+            LazyVGrid(columns: columns, spacing: 12) {
+                Button { showCoverage = true } label: {
+                    ToolTile(symbol: coverageSymbol, title: "Coverage check", status: coverageStatus, tint: coverageTint)
+                }
+                .buttonStyle(.pressable)
+                Button { showExport = true } label: {
+                    ToolTile(symbol: "square.and.arrow.up", title: "Save a copy", status: exportStatus,
+                             tint: home.lastExportedAt == nil ? .rpCaution : .accentColor)
+                }
+                .buttonStyle(.pressable)
+                .disabled(home.itemCount == 0)
+                Button { showReview = true } label: {
+                    ToolTile(symbol: "checklist", title: "Fix list",
+                             status: home.needsReviewCount == 0 ? "All set" : "\(home.needsReviewCount) to fix",
+                             tint: home.needsReviewCount == 0 ? .rpProof : .rpCaution)
+                }
+                .buttonStyle(.pressable)
+                Button { showClaim = true } label: {
+                    ToolTile(symbol: "flame.fill", title: "Claim mode",
+                             status: home.claimedItems.isEmpty ? "Had a loss?" : "\(Money.short(home.claimedValue)) marked",
+                             tint: .rpSignal)
+                }
+                .buttonStyle(.pressable)
+            }
+        }
+    }
+
+    private var coverageSymbol: String {
+        home.coverageGap > 0 ? "exclamationmark.shield.fill" : "checkmark.shield.fill"
+    }
+
+    private var coverageStatus: String {
+        if home.coverageLimit <= 0 { return "Not checked yet" }
+        if home.coverageGap > 0 { return "\(Money.short(home.coverageGap)) over limit" }
+        return "Within your limit"
+    }
+
+    private var coverageTint: Color {
+        if home.coverageLimit <= 0 { return .accentColor }
+        return home.coverageGap > 0 ? .rpSignal : .rpProof
+    }
+
+    private var exportStatus: String {
+        if let last = home.lastExportedAt { return "Saved \(last.formatted(.dateTime.month(.abbreviated).day()))" }
+        return home.itemCount == 0 ? "Nothing to save yet" : "Not saved yet"
+    }
+
+    // MARK: Scan button
+
+    private var scanButton: some View {
+        Button {
+            if home.rooms.isEmpty { showAddRoom = true } else { showScanPicker = true }
+        } label: {
+            HStack(spacing: 10) {
+                RecordDot(size: 20)
+                Text("Scan a room")
+            }
+        }
+        .buttonStyle(SignalButtonStyle(fullWidth: false))
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, 6)
+    }
+
+    // MARK: Actions
+
+    private func runQueued() {
+        guard let action = queued else { return }
+        queued = nil
+        perform(action)
+    }
+
+    private func perform(_ action: Readiness.Action) {
+        switch action {
+        case .scan(let room): beginScan(room)
+        case .item(let item): editingItem = item
+        case .review: showReview = true
+        case .export: showExport = true
+        case .pickRoomToScan: showScanPicker = true
+        case .addRoom: showAddRoom = true
+        }
+    }
+
+    private func beginScan(_ room: Room) {
+        if scans.canScan { scanRoom = room } else { showScanCredits = true }
     }
 
     /// After the first record has been exported (the moment the app has proved itself), ask once for an
@@ -173,243 +311,245 @@ struct HomeDetailView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { requestReview() }
     }
 
-    /// Screenshot/demo mode: open the export screen or the finished PDF on its own.
+    /// Screenshot/demo mode: open a screen on its own.
     private func showDemoScreen() {
         guard Demo.isOn, !demoShown else { return }
         demoShown = true
+        let later: (@escaping () -> Void) -> Void = { show in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: show)
+        }
         switch Demo.screen {
-        case "export":
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showExport = true }
-        case "coverage":
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showCoverage = true }
+        case "export": later { showExport = true }
+        case "coverage": later { showCoverage = true }
+        case "readiness": later { showReadiness = true }
+        case "picker", "homes": later { showScanPicker = true }
+        case "search": later { showSearch = true }
+        case "settings": later { showSettings = true }
+        case "paywall": later { showPaywall = true }
         case "claim":
             for room in home.rooms where room.name == "Kitchen" || room.name == "Living room" {
                 for item in room.items { item.lossStatus = "lost" }
             }
             home.lossCause = "Fire"
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showClaim = true }
+            later { showClaim = true }
         case "pdf":
             let report = ReportData(home: home, includePhotos: true)
             if let url = try? PDFExporter.writePDF(report, password: nil) {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { demoPDF = IdentifiedURL(url: url) }
+                later { demoPDF = IdentifiedURL(url: url) }
             }
         default:
             break
         }
     }
-
-    // MARK: Ways to add value
-
-    @AppStorage("rp.exportedOnce") private var exportedOnce = false
-
-    /// Rooms people forget that quietly hold real money.
-    private static let moneyRooms: [(name: String, line: String)] = [
-        ("Closets", "Clothes and shoes quietly add up to thousands."),
-        ("Garage", "Tools and equipment are expensive to replace."),
-        ("Attic & storage", "Boxed-up things still count on a claim."),
-        ("Outdoor & patio", "Grills, mowers, and furniture add up fast.")
-    ]
-
-    private var tips: [Tip] {
-        var out: [Tip] = []
-
-        // Value in the record that nothing backs up yet.
-        let unproven = home.allItems.filter { !$0.hasProof }.reduce(0) { $0 + $1.totalValue }
-        if unproven > 0 {
-            out.append(Tip(
-                id: "review",
-                symbol: "checkmark.seal",
-                title: "Put proof behind \(Money.string(unproven))",
-                detail: "That value has no serial number or receipt yet. Start with the most expensive items.",
-                kind: .review))
-        }
-
-        // Rooms that exist but have nothing in them.
-        for room in home.sortedRooms.filter({ $0.items.isEmpty }).prefix(2) {
-            out.append(Tip(
-                id: "empty-\(room.name)",
-                symbol: room.symbol,
-                title: "Film the \(room.name.lowercased())",
-                detail: "It's empty in the record. A 30-second walkthrough adds everything at once.",
-                kind: .room(room)))
-        }
-
-        // Money rooms this home doesn't have yet.
-        let existing = Set(home.rooms.map { $0.name })
-        for candidate in Self.moneyRooms.filter({ !existing.contains($0.name) }).prefix(2) {
-            out.append(Tip(
-                id: "add-\(candidate.name)",
-                symbol: RoomPreset.all.first { $0.name == candidate.name }?.symbol ?? RoomPreset.customSymbol,
-                title: "Add a \(candidate.name) room",
-                detail: candidate.line,
-                kind: .addRoom))
-        }
-
-        // A record that only lives on this phone doesn't survive what the phone doesn't.
-        if !exportedOnce && home.itemCount > 0 {
-            out.append(Tip(
-                id: "export",
-                symbol: "square.and.arrow.up",
-                title: "Get a copy out of the house",
-                detail: "Email the PDF to yourself or save it to iCloud — a record helps most when it outlives the phone.",
-                kind: .export))
-        }
-
-        return Array(out.prefix(4))
-    }
-
-    @ViewBuilder
-    private func tipRow(_ tip: Tip) -> some View {
-        switch tip.kind {
-        case .room(let room):
-            NavigationLink(value: room) { TipCard(tip: tip) }
-                .buttonStyle(.plain)
-        case .review:
-            Button { showReview = true } label: { TipCard(tip: tip) }
-                .buttonStyle(.plain)
-        case .addRoom:
-            Button { showAddRoom = true } label: { TipCard(tip: tip) }
-                .buttonStyle(.plain)
-        case .export:
-            Button { showExport = true } label: { TipCard(tip: tip) }
-                .buttonStyle(.plain)
-        }
-    }
 }
 
-/// One suggestion for making the record worth more.
-private struct Tip: Identifiable {
-    enum Kind {
-        case review
-        case room(Room)
-        case addRoom
-        case export
-    }
+// MARK: - Hero
 
-    let id: String
-    let symbol: String
-    let title: String
-    let detail: String
-    let kind: Kind
-}
-
-private struct TipCard: View {
-    let tip: Tip
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: tip.symbol)
-                .font(.title3)
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 40, height: 40)
-                .background(Color.accentColor.opacity(0.12), in: Circle())
-            VStack(alignment: .leading, spacing: 2) {
-                Text(tip.title)
-                    .font(.headline)
-                    .multilineTextAlignment(.leading)
-                Text(tip.detail)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.leading)
-            }
-            Spacer(minLength: 6)
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.tertiary)
-        }
-        .card()
-        .contentShape(Rectangle())
-    }
-}
-
-struct SummaryCard: View {
+struct HomeHero: View {
     let home: Home
-    var onReview: (() -> Void)? = nil
+    let readiness: Readiness
+    @State private var shownValue: Double = 0
+    @State private var shownScore: Double = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Estimated replacement value")
-                    .font(.subheadline.weight(.medium))
-                    .opacity(0.75)
-                Text(Money.string(home.totalValue))
-                    .font(.system(size: 40, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
-            }
-            HStack(spacing: 10) {
-                Text("\(home.itemCount) items")
-                Text("·")
-                Text("\(home.rooms.count) rooms")
-                Spacer()
-                if home.itemCount > 0 && home.needsReviewCount == 0 {
-                    Pill(text: "All proven", color: .green)
+            HStack(alignment: .center, spacing: 14) {
+                VStack(alignment: .leading, spacing: 6) {
+                    SpecLabel("Replacement value", color: Color.rpPaper.opacity(0.62))
+                    Text(Money.string(shownValue))
+                        .font(.rpNumber(38))
+                        .monospacedDigit()
+                        .contentTransition(.numericText(value: shownValue))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                    Text("\(home.itemCount) items · \(home.rooms.count) rooms")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.rpPaper.opacity(0.72))
                 }
-            }
-            .font(.subheadline)
-            if home.needsReviewCount > 0 {
-                // One tap to see every item that still needs a value or proof.
-                Button(action: { onReview?() }) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "exclamationmark.circle.fill")
-                        Text(home.needsReviewCount == 1
-                             ? "1 item needs a value or proof"
-                             : "\(home.needsReviewCount) items need a value or proof")
-                            .font(.subheadline.weight(.semibold))
-                            .multilineTextAlignment(.leading)
-                        Spacer(minLength: 6)
-                        Text("Review")
-                            .font(.subheadline.weight(.bold))
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.bold))
+                Spacer(minLength: 6)
+                ZStack {
+                    ProgressRing(progress: shownScore / 100, lineWidth: 8, tint: readinessTint(readiness.score))
+                    VStack(spacing: 1) {
+                        Text("\(Int(shownScore))")
+                            .font(.rpNumber(26))
+                            .monospacedDigit()
+                            .contentTransition(.numericText(value: shownScore))
+                        Text("READY")
+                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                            .tracking(1)
+                            .opacity(0.65)
                     }
-                    .foregroundStyle(Color.rpVellum)
-                    .padding(.vertical, 11)
-                    .padding(.horizontal, 12)
-                    .background(Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .frame(width: 86, height: 86)
             }
-            if home.itemCount == 0 {
-                Text("Open a room and tap Scan room to start.")
-                    .font(.footnote)
-                    .opacity(0.8)
+
+            Rectangle()
+                .fill(Color.white.opacity(0.12))
+                .frame(height: 1)
+
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(readinessTint(readiness.score))
+                    .frame(width: 8, height: 8)
+                Text(readiness.headline)
+                    .font(.subheadline.weight(.semibold))
+                Spacer(minLength: 4)
+                if home.needsReviewCount > 0 {
+                    StatusChip(text: "\(home.needsReviewCount) to fix", kind: .onInk)
+                }
+                if home.coverageGap > 0 {
+                    StatusChip(text: "Over coverage", symbol: "exclamationmark.shield.fill", kind: .onInk)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .opacity(0.55)
             }
         }
-        .foregroundStyle(Color.rpVellum)
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.rpNavy, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .inkSurface()
+        .accessibilityElement(children: .combine)
+        .onAppear(perform: animate)
+        .onChange(of: home.totalValue) { animate() }
+        .onChange(of: readiness.score) { animate() }
+    }
+
+    private func animate() {
+        withAnimation(.spring(duration: 1.1, bounce: 0.15)) {
+            shownValue = home.totalValue
+            shownScore = Double(readiness.score)
+        }
     }
 }
 
+// MARK: - Next step
+
+struct NextStepCard: View {
+    let step: Readiness.Step
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: step.symbol)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 48, height: 48)
+                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 8) {
+                        SpecLabel("Next step")
+                        Text("+\(step.gain) pts")
+                            .font(.caption2.weight(.bold).monospaced())
+                            .foregroundStyle(Color.rpProof)
+                    }
+                    Text(step.title)
+                        .font(.headline)
+                        .foregroundStyle(Color.primary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    Text(step.detail)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "arrow.right.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(Color.accentColor)
+            }
+            .card()
+        }
+        .buttonStyle(.pressable)
+    }
+}
+
+struct ClaimReadyCard: View {
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "checkmark.seal.fill")
+                .font(.title2)
+                .foregroundStyle(Color.rpProof)
+                .frame(width: 48, height: 48)
+                .background(Color.rpProof.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Claim-ready")
+                    .font(.headline)
+                Text("Every room recorded and proven. Add new things as you buy them.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .card()
+    }
+}
+
+// MARK: - Rooms
+
 struct RoomTile: View {
     let room: Room
+    var number: Int = 1
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Image(systemName: room.symbol)
-                .font(.title2)
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 44, height: 44)
-                .background(Color.accentColor.opacity(0.12), in: Circle())
+            HStack(alignment: .top) {
+                Image(systemName: room.symbol)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(room.items.isEmpty ? Color.secondary : Color.accentColor)
+                    .frame(width: 42, height: 42)
+                    .background((room.items.isEmpty ? Color.rpWell : Color.accentColor.opacity(0.12)),
+                                in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                Spacer()
+                SpecLabel(String(format: "%02d", number))
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(room.name)
                     .font(.headline)
+                    .foregroundStyle(Color.primary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Text(room.itemCount == 1 ? "1 item" : "\(room.itemCount) items")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .minimumScaleFactor(0.75)
+                if room.items.isEmpty {
+                    Text("Not filmed yet")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Color.rpCaution)
+                } else {
+                    Text(Money.string(room.totalValue))
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(Color.primary)
+                }
             }
-            Text(Money.string(room.totalValue))
-                .font(.subheadline.weight(.semibold))
-                .monospacedDigit()
+            VStack(alignment: .leading, spacing: 6) {
+                MeterBar(value: room.completeness, tint: room.items.isEmpty ? .rpWell : readinessTint(Int(room.completeness * 100)))
+                Text(room.items.isEmpty ? "Ready to scan" : "\(room.itemCount) items · \(room.provenCount) proven")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
         }
-        .card()
-        .contentShape(Rectangle())
+        .card(padding: 14)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Thin progress capsule.
+struct MeterBar: View {
+    let value: Double
+    var tint: Color = .rpProof
+    var height: CGFloat = 5
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.rpWell)
+                Capsule()
+                    .fill(tint)
+                    .frame(width: value > 0 ? max(height, proxy.size.width * min(1, value)) : 0)
+            }
+        }
+        .frame(height: height)
+        .accessibilityHidden(true)
     }
 }
 
@@ -422,17 +562,116 @@ struct AddRoomTile: View {
                 .font(.headline)
         }
         .foregroundStyle(Color.accentColor)
-        .frame(maxWidth: .infinity, minHeight: 132)
+        .frame(maxWidth: .infinity, minHeight: 156)
         .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(Color.accentColor.opacity(0.4), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(Color.accentColor.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
         )
         .contentShape(Rectangle())
     }
 }
 
+// MARK: - Where the value is
+
+struct ValueSplit: View {
+    let home: Home
+
+    static let palette: [Color] = [
+        Color(uiColor: .rpAdaptive(light: 0x2552C9, dark: 0x7FA2FF)),
+        .rpSignal,
+        .rpProof,
+        .rpCaution,
+        Color(uiColor: .rpAdaptive(light: 0x7A4FC9, dark: 0xB396FF)),
+        Color(uiColor: .rpAdaptive(light: 0x1C8C9C, dark: 0x5CCFDD)),
+        Color(uiColor: .rpAdaptive(light: 0x8A8F99, dark: 0x9CA1AB))
+    ]
+
+    var body: some View {
+        let rooms = home.sortedRooms.filter { $0.totalValue > 0 }.sorted { $0.totalValue > $1.totalValue }
+        let total = max(1, home.totalValue)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                SpecLabel("Where the value is")
+                Spacer()
+                SpecLabel(Money.short(home.totalValue))
+            }
+            GeometryReader { proxy in
+                let gaps = CGFloat(max(0, rooms.count - 1)) * 3
+                HStack(spacing: 3) {
+                    ForEach(rooms.indices, id: \.self) { index in
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .fill(color(index))
+                            .frame(width: max(3, (proxy.size.width - gaps) * rooms[index].totalValue / total))
+                    }
+                }
+            }
+            .frame(height: 14)
+            .clipShape(Capsule())
+
+            VStack(spacing: 9) {
+                ForEach(Array(rooms.prefix(5).indices), id: \.self) { index in
+                    let room = rooms[index]
+                    HStack(spacing: 10) {
+                        Circle().fill(color(index)).frame(width: 8, height: 8)
+                        Text(room.name)
+                            .font(.subheadline)
+                            .lineLimit(1)
+                        Spacer()
+                        Text(Money.string(room.totalValue))
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedDigit()
+                        Text("\(Int((room.totalValue / total * 100).rounded()))%")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 38, alignment: .trailing)
+                    }
+                }
+            }
+        }
+        .card()
+        .accessibilityElement(children: .combine)
+    }
+
+    private func color(_ index: Int) -> Color {
+        Self.palette[min(index, Self.palette.count - 1)]
+    }
+}
+
+// MARK: - Tools
+
+struct ToolTile: View {
+    let symbol: String
+    let title: String
+    let status: String
+    let tint: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Image(systemName: symbol)
+                .font(.headline)
+                .foregroundStyle(tint)
+                .frame(width: 36, height: 36)
+                .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.primary)
+                Text(status)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .card(padding: 14, radius: 18)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Add a room
+
 struct AddRoomSheet: View {
     let home: Home
+    var onAdded: (Room) -> Void = { _ in }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @State private var customName = ""
@@ -446,29 +685,37 @@ struct AddRoomSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                if !available.isEmpty {
-                    Section("Common rooms") {
-                        LazyVGrid(columns: columns, spacing: 10) {
-                            ForEach(available) { preset in
-                                RoomChip(preset: preset, isOn: false) {
-                                    add(name: preset.name, symbol: preset.symbol)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        SpecLabel("Name your own")
+                        HStack(spacing: 10) {
+                            TextField("e.g. Guest room", text: $customName)
+                                .submitLabel(.done)
+                                .onSubmit(addCustom)
+                                .padding(14)
+                                .background(Color.rpCard, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            Button("Add", action: addCustom)
+                                .buttonStyle(SoftButtonStyle(fullWidth: false))
+                                .disabled(customName.trimmed.isEmpty)
+                        }
+                    }
+                    if !available.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            SpecLabel("Common rooms")
+                            LazyVGrid(columns: columns, spacing: 10) {
+                                ForEach(available) { preset in
+                                    RoomChip(preset: preset, isOn: false) {
+                                        add(name: preset.name, symbol: preset.symbol)
+                                    }
                                 }
                             }
                         }
-                        .padding(.vertical, 4)
                     }
                 }
-                Section("Or name your own") {
-                    HStack {
-                        TextField("e.g. Guest room", text: $customName)
-                            .submitLabel(.done)
-                            .onSubmit(addCustom)
-                        Button("Add", action: addCustom)
-                            .disabled(customName.trimmed.isEmpty)
-                    }
-                }
+                .padding(18)
             }
+            .background(Color.rpGround.ignoresSafeArea())
             .navigationTitle("Add a room")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -491,11 +738,12 @@ struct AddRoomSheet: View {
         context.insert(room)
         room.home = home
         Haptics.tap()
+        onAdded(room)
         dismiss()
     }
 }
 
-// MARK: - Needs review
+// MARK: - Fix list
 
 /// Every item across the home that still needs a value or proof. Tap one, fix it, it drops off.
 struct ReviewView: View {
@@ -519,6 +767,7 @@ struct ReviewView: View {
                 } description: {
                     Text("Every item has a name, a value, and proof.")
                 }
+                .listRowBackground(Color.clear)
             }
             if !needDetails.isEmpty {
                 Section {
@@ -527,23 +776,23 @@ struct ReviewView: View {
                     Text("Missing a name or value")
                         .textCase(nil)
                 } footer: {
-                    Text("A claim pays on the value, so these count for $0 until they're filled in. Tap one to fix it.")
+                    Text("A claim pays on the value, so these count for $0 until they're filled in.")
                 }
             }
             if !needProof.isEmpty {
                 Section {
                     ForEach(needProof) { item in reviewRow(item) }
                 } header: {
-                    Text("Missing proof")
+                    Text("Missing proof · \(Money.string(needProof.reduce(0) { $0 + $1.totalValue }))")
                         .textCase(nil)
                 } footer: {
-                    Text("Proof is a serial number or a receipt photo — either one. Tap an item to add it. Start at the top: the most expensive things are listed first.")
+                    Text("Proof is a serial number or a receipt photo — either one. The most expensive things are first.")
                 }
             }
         }
         .scrollContentBackground(.hidden)
         .background(Color.rpGround)
-        .navigationTitle("Review")
+        .navigationTitle("Fix list")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing) { item in
             if let room = item.room {
@@ -556,14 +805,7 @@ struct ReviewView: View {
         Button {
             editing = item
         } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                ItemRow(item: item)
-                if let room = item.room {
-                    Text("in \(room.name)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
+            ItemRow(item: item, showRoom: true)
         }
         .buttonStyle(.plain)
     }

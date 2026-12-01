@@ -11,6 +11,7 @@ struct ScanReviewView: View {
 
     @State private var editing: ScanItem?
     @State private var thumbs: [Int: UIImage] = [:]
+    @State private var shownTotal: Double = 0
 
     private var total: Int { items.reduce(0) { $0 + $1.value * max(1, $1.quantity) } }
     private var lowCount: Int { items.filter { $0.confidence == "low" }.count }
@@ -18,19 +19,34 @@ struct ScanReviewView: View {
     var body: some View {
         List {
             Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(Money.string(Double(total)))
-                        .font(.system(size: 34, weight: .bold, design: .rounded))
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "sparkles")
+                        SpecLabel("Found in \(room.name)", color: Color.rpPaper.opacity(0.7))
+                    }
+                    Text(Money.string(shownTotal))
+                        .font(.rpNumber(40))
                         .monospacedDigit()
-                    Text("\(items.count) items found in \(frames.count) frames")
-                        .foregroundStyle(.secondary)
+                        .contentTransition(.numericText(value: shownTotal))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    Text("\(items.count) items from \(frames.count) frames")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.rpPaper.opacity(0.75))
                     if lowCount > 0 {
-                        Text("\(lowCount) marked Check: the scan wasn't sure. Tap to fix or swipe to remove.")
-                            .font(.footnote)
-                            .foregroundStyle(.orange)
+                        StatusChip(text: "\(lowCount) to check: tap to fix, swipe to remove",
+                                   symbol: "exclamationmark.triangle.fill", kind: .onInk)
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .inkSurface(radius: 24)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .onAppear {
+                    withAnimation(.spring(duration: 1.3, bounce: 0.1).delay(0.15)) { shownTotal = Double(total) }
+                }
+                .onChange(of: total) { withAnimation(.snappy) { shownTotal = Double(total) } }
             }
 
             Section {
@@ -45,30 +61,30 @@ struct ScanReviewView: View {
                 .onDelete { offsets in
                     items.remove(atOffsets: offsets)
                 }
+                .listRowBackground(Color.rpCard)
             } header: {
                 Text("Swipe left to remove · tap to edit")
                     .textCase(nil)
             }
         }
+        .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 10) {
                 Button(action: onApprove) {
-                    Label(items.count == 1 ? "Approve 1 item" : "Approve \(items.count) items",
+                    Label(items.count == 1 ? "Add 1 item to \(room.name)" : "Add \(items.count) items to \(room.name)",
                           systemImage: "checkmark.circle.fill")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.rpRecordDeep)
-                .controlSize(.large)
+                .buttonStyle(SignalButtonStyle())
                 .disabled(items.isEmpty)
 
                 Button("Scan again", action: onRescan)
-                    .font(.footnote)
+                    .font(.footnote.weight(.semibold))
             }
-            .padding()
-            .background(.bar)
+            .padding(.horizontal, 18)
+            .padding(.top, 8)
+            .padding(.bottom, 8)
+            .background(Color.rpGround.opacity(0.94))
         }
         .sheet(item: $editing) { item in
             ScanItemEditor(item: item) { updated in
@@ -84,19 +100,16 @@ struct ScanReviewView: View {
                 if let image = thumbs[item.frame] {
                     Image(uiImage: image).resizable().scaledToFill()
                 } else {
-                    ZStack {
-                        Color(UIColor.tertiarySystemFill)
-                        Image(systemName: "photo").foregroundStyle(.secondary)
-                    }
+                    ItemArt(data: nil, name: item.name, size: 60)
                 }
             }
-            .frame(width: 64, height: 64)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .frame(width: 60, height: 60)
+            .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(item.name).font(.headline).lineLimit(1)
-                    if item.confidence == "low" { Pill(text: "Check", color: .orange) }
+                    if item.confidence == "low" { StatusChip(text: "Check", kind: .caution) }
                 }
                 let detail = [item.brand, item.model].filter { !$0.isEmpty }.joined(separator: " ")
                 if !detail.isEmpty {

@@ -27,6 +27,9 @@ struct ScanView: View {
     @State private var items: [ScanItem] = []
     @State private var workTask: Task<Void, Never>?
     @State private var showCredits = false
+    /// Small copies of the frames being sent, shown while the scan works.
+    @State private var previews: [UIImage] = []
+    @State private var frameCount = 0
 
     init(room: Room) {
         _room = Bindable(room)
@@ -36,6 +39,11 @@ struct ScanView: View {
                 _frames = State(initialValue: Demo.scanFrames())
                 _items = State(initialValue: Demo.scanItems())
                 _phase = State(initialValue: .review)
+            } else if Demo.screen == "working" {
+                let samples = Demo.scanFrames().compactMap { $0.image?.resized(maxSide: 220) }
+                _previews = State(initialValue: samples + samples)
+                _frameCount = State(initialValue: 38)
+                _phase = State(initialValue: .working(.waiting))
             }
         } else if !UserDefaults.standard.bool(forKey: AppConfig.aiConsentKey) {
             // Nothing leaves the phone until the person has said yes to the AI scan.
@@ -127,121 +135,166 @@ struct ScanView: View {
 
     private var startScreen: some View {
         ScrollView {
-            VStack(spacing: 22) {
-                Image(systemName: "video.badge.waveform.fill")
-                    .font(.system(size: 54, weight: .semibold))
-                    .foregroundStyle(Color.rpRecordDeep)
-                    .padding(.top, 24)
-                Text("Film the room once.\nWe list what's in it.")
-                    .font(.title2.bold())
-                    .multilineTextAlignment(.center)
+            VStack(alignment: .leading, spacing: 18) {
+                ViewfinderArt(symbol: room.symbol)
+                    .frame(height: 250)
+                    .background(LinearGradient(colors: [.rpInk, .rpInkDeep], startPoint: .top, endPoint: .bottom))
+                    .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                    .overlay(alignment: .topLeading) {
+                        HStack(spacing: 6) {
+                            Circle().fill(Color.rpSignal).frame(width: 7, height: 7)
+                            SpecLabel("Scan · \(room.name)", color: Color.rpPaper.opacity(0.8))
+                        }
+                        .padding(18)
+                    }
 
-                VStack(alignment: .leading, spacing: 14) {
-                    tip("figure.walk", "Walk slowly around the room, phone held steady, so everything gets a clear look.")
-                    tip("tag.fill", "Pause a second on the label of anything expensive — the model or serial number gets read.")
-                    tip("checkmark.circle.fill", "You review the list before anything is saved. Swipe off mistakes, tap to fix a value.")
-                    tip("clock", "30 seconds to 3 minutes is plenty. Roomprint doesn't keep the frames.")
+                Text("Film the room once.\nWe list what's in it.")
+                    .font(.title.weight(.bold))
+                    .fixedSize(horizontal: false, vertical: true)
+
+                VStack(spacing: 14) {
+                    tip("figure.walk", "Walk slowly", "Phone steady, all the way around the room. 30 seconds to 3 minutes.")
+                    tip("tag.fill", "Pause on labels", "Of anything expensive, so the model and serial number get read.")
+                    tip("checkmark.circle.fill", "Approve the list", "Nothing is saved until you say so. Roomprint doesn't keep the frames.")
                 }
                 .card()
 
-                VStack(spacing: 6) {
+                HStack(spacing: 10) {
+                    Image(systemName: "ticket.fill")
+                        .foregroundStyle(Color.accentColor)
                     Text(scans.isDeveloperBuild ? scans.balanceLine : "Each scan uses 1 room scan. \(scans.balanceLine).")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                    Button("Get more room scans") { showCredits = true }
-                        .font(.footnote.weight(.semibold))
+                    Spacer(minLength: 4)
                 }
+                .card(padding: 12, radius: 16)
+
+                Button("Get more room scans") { showCredits = true }
+                    .font(.footnote.weight(.semibold))
+                    .frame(maxWidth: .infinity)
             }
-            .padding()
+            .padding(18)
         }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 10) {
                 Button {
                     if scans.canScan { recording = true } else { showCredits = true }
                 } label: {
-                    Label("Record a walkthrough", systemImage: "record.circle")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
+                    HStack(spacing: 10) {
+                        RecordDot(size: 22, pulsing: true)
+                        Text("Record a walkthrough")
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.rpRecordDeep)
-                .controlSize(.large)
+                .buttonStyle(SignalButtonStyle())
 
                 if scans.canScan {
                     PhotosPicker(selection: $pickedVideo, matching: .videos) {
-                        Label("Choose a video", systemImage: "photo.on.rectangle")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
+                        Label("Use a video from Photos", systemImage: "photo.on.rectangle")
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
+                    .buttonStyle(SoftButtonStyle())
                 } else {
                     Button {
                         showCredits = true
                     } label: {
                         Label("Get room scans", systemImage: "cart")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
+                    .buttonStyle(SoftButtonStyle())
                 }
             }
-            .padding()
-            .background(.bar)
+            .padding(.horizontal, 18)
+            .padding(.top, 8)
+            .padding(.bottom, 8)
+            .background(Color.rpGround.opacity(0.94))
         }
     }
 
     private func workingScreen(_ stage: ScanStage) -> some View {
-        VStack(spacing: 18) {
-            Spacer()
-            ProgressView()
-                .controlSize(.large)
-            Text(stage.title)
-                .font(.title3.bold())
-            Text(stage.detail)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
-            if case .waiting = stage {
-                Text("Keep Roomprint open. The screen stays awake until the list is back.")
-                    .font(.footnote)
-                    .foregroundStyle(.tertiary)
+        ScrollView {
+            VStack(spacing: 22) {
+                ZStack {
+                    if !previews.isEmpty {
+                        FrameMosaic(images: previews)
+                    }
+                    ViewfinderArt(symbol: previews.isEmpty ? room.symbol : "")
+                }
+                .frame(height: 300)
+                .frame(maxWidth: .infinity)
+                .background(LinearGradient(colors: [.rpInk, .rpInkDeep], startPoint: .top, endPoint: .bottom))
+                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .overlay(alignment: .bottomLeading) {
+                    if !previews.isEmpty {
+                        SpecLabel("\(frameCount) sharp frames", color: Color.rpPaper.opacity(0.85))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Color.black.opacity(0.35), in: Capsule())
+                            .padding(14)
+                    }
+                }
+
+                VStack(spacing: 6) {
+                    Text(stage.title)
+                        .font(.title3.weight(.bold))
+                        .contentTransition(.opacity)
+                    Text(stage.detail)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .animation(.snappy, value: stage)
+
+                ScanStageList(stage: stage)
+                    .card()
+
+                if case .waiting = stage {
+                    Text("Keep Roomprint open. The screen stays awake until the list is back.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
             }
-            Spacer()
-            Spacer()
+            .padding(18)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func failedScreen(_ text: String) -> some View {
         VStack(spacing: 18) {
             Spacer()
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 44))
-                .foregroundStyle(.orange)
+                .font(.system(size: 34, weight: .semibold))
+                .foregroundStyle(Color.rpCaution)
+                .frame(width: 84, height: 84)
+                .background(Color.rpCaution.opacity(0.13), in: Circle())
             Text("Scan didn't finish")
-                .font(.title3.bold())
+                .font(.title2.weight(.bold))
             Text(text)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 28)
+            Text("No room scan was used.")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.rpProof)
             Spacer()
             Button("Try again") { reset() }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .padding(.bottom, 24)
+                .buttonStyle(InkButtonStyle())
+                .padding(.horizontal, 18)
+                .padding(.bottom, 12)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func tip(_ symbol: String, _ text: String) -> some View {
+    private func tip(_ symbol: String, _ title: String, _ detail: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: symbol)
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.accentColor)
-                .frame(width: 24)
-            Text(text).font(.subheadline)
+                .frame(width: 34, height: 34)
+                .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.subheadline.weight(.semibold))
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
         }
     }
 
@@ -267,6 +320,15 @@ struct ScanView: View {
             do {
                 let picked = try await ScanService.extractFrames(from: url) { stage in phase = .working(stage) }
                 try Task.checkCancellation()
+                frameCount = picked.count
+                let step = max(1, picked.count / 16)
+                var small: [UIImage] = []
+                for frame in stride(from: 0, to: picked.count, by: step).prefix(16).map({ picked[$0] }) {
+                    autoreleasepool {
+                        if let image = frame.image?.resized(maxSide: 220) { small.append(image) }
+                    }
+                }
+                withAnimation(.easeOut(duration: 0.5)) { previews = small }
                 let labeled = await ScanService.readLabels(picked) { stage in phase = .working(stage) }
                 try Task.checkCancellation()
                 let response = try await ScanService.upload(room: roomName, frames: labeled, deviceID: device) { stage in
@@ -296,6 +358,8 @@ struct ScanView: View {
         workTask?.cancel()
         frames = []
         items = []
+        previews = []
+        frameCount = 0
         phase = .start
     }
 
@@ -389,5 +453,87 @@ struct PickedMovie: Transferable {
             try FileManager.default.copyItem(at: received.file, to: dest)
             return PickedMovie(url: dest)
         }
+    }
+}
+
+// MARK: - Working pieces
+
+/// A grid of the frames being sent.
+struct FrameMosaic: View {
+    let images: [UIImage]
+
+    var body: some View {
+        GeometryReader { proxy in
+            let columns = 4
+            let side = proxy.size.width / CGFloat(columns)
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(side), spacing: 0), count: columns), spacing: 0) {
+                ForEach(images.indices, id: \.self) { index in
+                    Image(uiImage: images[index])
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: side, height: side)
+                        .clipped()
+                        .opacity(0.55)
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// The four stages of a scan, ticked off as they finish.
+struct ScanStageList: View {
+    let stage: ScanStage
+
+    private var current: Int {
+        switch stage {
+        case .reading, .extracting: return 0
+        case .readingLabels: return 1
+        case .uploading: return 2
+        case .waiting: return 3
+        }
+    }
+
+    private var progressText: String? {
+        switch stage {
+        case .extracting(let done, let total), .readingLabels(let done, let total):
+            return total > 0 ? "\(done)/\(total)" : nil
+        default:
+            return nil
+        }
+    }
+
+    private let titles = ["Pick sharp frames", "Read labels on the phone", "Send still frames", "Identify items and values"]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(titles.indices, id: \.self) { index in
+                HStack(spacing: 12) {
+                    Group {
+                        if index < current {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(Color.rpProof)
+                        } else if index == current {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Image(systemName: "circle")
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .frame(width: 22)
+                    Text(titles[index])
+                        .font(.subheadline.weight(index == current ? .semibold : .regular))
+                        .foregroundStyle(index > current ? Color.secondary : Color.primary)
+                    Spacer()
+                    if index == current, let progressText {
+                        Text(progressText)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .animation(.snappy, value: current)
     }
 }

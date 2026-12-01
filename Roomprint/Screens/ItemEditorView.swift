@@ -64,6 +64,8 @@ struct ItemEditorView: View {
                     Text("What it would cost to buy a similar new one today.")
                 }
 
+                proofSection
+
                 Section {
                     DisclosureGroup("More details", isExpanded: $showDetails) {
                         detailFields
@@ -76,6 +78,8 @@ struct ItemEditorView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Color.rpGround.ignoresSafeArea())
             .navigationTitle(item == nil ? "New item" : "Edit item")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -128,6 +132,70 @@ struct ItemEditorView: View {
     }
 
     // MARK: Sections
+
+    /// Proof up front: one tap to read a serial label, one to photograph a receipt.
+    private var proofSection: some View {
+        let hasSerial = !serial.trimmed.isEmpty
+        return Section {
+            HStack(spacing: 10) {
+                Button {
+                    showScanner = true
+                } label: {
+                    proofTile(symbol: "barcode.viewfinder",
+                              title: hasSerial ? "Serial added" : "Scan serial label",
+                              detail: hasSerial ? serial : "Reads it off the sticker",
+                              done: hasSerial)
+                }
+                .buttonStyle(.pressable)
+                Button {
+                    cameraKind = .receipt
+                } label: {
+                    proofTile(symbol: "doc.text.viewfinder",
+                              title: hasReceipt ? "Receipt on file" : "Snap the receipt",
+                              detail: hasReceipt ? "Add another anytime" : "Or an appraisal",
+                              done: hasReceipt)
+                }
+                .buttonStyle(.pressable)
+            }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+        } header: {
+            HStack(spacing: 6) {
+                Text("Proof")
+                if hasSerial || hasReceipt {
+                    Image(systemName: "checkmark.seal.fill").foregroundStyle(Color.rpProof)
+                }
+            }
+            .textCase(nil)
+        } footer: {
+            Text(hasSerial || hasReceipt
+                 ? "Proven. This is what adjusters ask for first."
+                 : "A serial number or a receipt — either one proves you owned it.")
+        }
+    }
+
+    private func proofTile(symbol: String, title: String, detail: String, done: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Image(systemName: done ? "checkmark.seal.fill" : symbol)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(done ? Color.rpProof : Color.accentColor)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.primary)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(done ? Color.rpProof.opacity(0.10) : Color.rpCard,
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .strokeBorder(done ? Color.rpProof.opacity(0.35) : Color.rpHairline, lineWidth: 1))
+    }
 
     private var photoSection: some View {
         Section {
@@ -245,6 +313,7 @@ struct ItemEditorView: View {
     private func addDraft(_ image: UIImage, kind: PhotoKind) {
         guard let pair = image.storagePair() else { return }
         photos.append(DraftPhoto(data: pair.data, thumb: pair.thumb, kind: kind, existing: nil))
+        if kind == .receipt { hasReceipt = true }
     }
 
     private func importPicked(_ picked: [PhotosPickerItem]) {
@@ -315,6 +384,6 @@ struct AddPhotoTile: View {
         }
         .foregroundStyle(Color.accentColor)
         .frame(width: 84, height: 84)
-        .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }

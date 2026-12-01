@@ -179,6 +179,7 @@ struct ExportView: View {
                     }
                     // Retires the "get a copy out of the house" tip on the home page.
                     UserDefaults.standard.set(true, forKey: "rp.exportedOnce")
+                    home.lastExportedAt = Date()
                     Haptics.success()
                 }
             } catch {
@@ -194,6 +195,7 @@ struct ExportView: View {
         let report = ReportData(home: home, includePhotos: false)
         do {
             csvURL = try PDFExporter.writeCSV(report)
+            home.lastExportedAt = Date()
         } catch {
             errorText = error.localizedDescription
         }

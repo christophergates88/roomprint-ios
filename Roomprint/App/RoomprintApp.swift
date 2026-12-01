@@ -12,7 +12,6 @@ struct RoomprintApp: App {
             RootView()
                 .environment(store)
                 .environment(scans)
-                .fontDesign(.rounded)
         }
         // Demo mode (launch argument -RPDemo, used for screenshots) keeps everything in memory.
         .modelContainer(for: [Home.self, Room.self, Item.self, ItemPhoto.self], inMemory: Demo.isOn)
@@ -55,27 +54,30 @@ struct LockView: View {
     var onUnlock: () -> Void
 
     var body: some View {
-        VStack(spacing: 20) {
-            Spacer()
-            LogoMark(size: 88)
-            Text("Roomprint is locked")
-                .font(.title2.bold())
-            Text("Your home records are protected.")
-                .foregroundStyle(.secondary)
-            Spacer()
-            Button {
-                unlock()
-            } label: {
-                Label("Unlock", systemImage: "faceid")
-                    .frame(maxWidth: .infinity)
+        ZStack {
+            LinearGradient(colors: [.rpInk, .rpInkDeep], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+            BlueprintGrid(spacing: 22, opacity: 0.05)
+                .ignoresSafeArea()
+            VStack(spacing: 18) {
+                Spacer()
+                LogoMark(size: 92)
+                Text("Roomprint is locked")
+                    .font(.title2.weight(.bold))
+                Text("Your home records are protected.")
+                    .foregroundStyle(Color.rpPaper.opacity(0.7))
+                Spacer()
+                Button {
+                    unlock()
+                } label: {
+                    Label("Unlock", systemImage: "faceid")
+                }
+                .buttonStyle(SignalButtonStyle())
+                .padding(.horizontal, 32)
+                .padding(.bottom, 40)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .padding(.horizontal, 32)
-            .padding(.bottom, 40)
+            .foregroundStyle(Color.rpPaper)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.rpGround)
         .onAppear(perform: unlock)
     }
 
