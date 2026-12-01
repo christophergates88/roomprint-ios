@@ -1,0 +1,1 @@
+2026-12-01 17:18:03.861 appintentsmetadataprocessor[2974:12163] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
