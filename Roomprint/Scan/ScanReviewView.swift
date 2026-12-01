@@ -82,9 +82,9 @@ struct ScanReviewView: View {
                     .font(.footnote.weight(.semibold))
             }
             .padding(.horizontal, 18)
-            .padding(.top, 8)
+            .padding(.top, 22)
             .padding(.bottom, 8)
-            .background(Color.rpGround.opacity(0.94))
+            .background(BottomFade())
         }
         .sheet(item: $editing) { item in
             ScanItemEditor(item: item) { updated in

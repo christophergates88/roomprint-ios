@@ -134,13 +134,15 @@ struct Readiness {
         }
 
         let unproven = items.filter { !$0.hasProof && $0.totalValue > 0 }.sorted { $0.totalValue > $1.totalValue }
-        if let top = unproven.first, total > 0 {
+        // Point at a single thing that can carry a serial or receipt, not an estimate like "Clothing".
+        let provable = unproven.first { !$0.notes.localizedCaseInsensitiveContains("estimated") && $0.quantity < 10 }
+        if let top = provable ?? unproven.first, total > 0 {
             out.append(Step(id: "proof-top",
                             title: "Add proof: \(top.displayName)",
                             detail: "\(Money.string(top.totalValue)) with no serial or receipt. Snap its label; it takes seconds.",
                             symbol: "barcode.viewfinder", gain: points(25 * top.totalValue / total), action: .item(top)))
             if unproven.count > 1 {
-                let rest = unproven.dropFirst().reduce(0) { $0 + $1.totalValue }
+                let rest = unproven.filter { $0 !== top }.reduce(0) { $0 + $1.totalValue }
                 out.append(Step(id: "proof-rest",
                                 title: "Prove \(unproven.count - 1) more item\(unproven.count == 2 ? "" : "s")",
                                 detail: "\(Money.string(rest)) is backed by nothing yet. Most valuable first.",
@@ -171,7 +173,7 @@ struct Readiness {
                             title: copyEarned > 0 ? "Update your saved copy" : "Save a copy off your phone",
                             detail: copyEarned > 0 && newerThanCopy > 0
                                 ? "\(newerThanCopy) item\(newerThanCopy == 1 ? " was" : "s were") added after your last copy."
-                                : "Email the PDF to yourself or keep it in iCloud. A record helps most when it outlives the phone.",
+                                : "Email the PDF to yourself or keep it in iCloud.",
                             symbol: "square.and.arrow.up", gain: Int(10 - copyEarned), action: .export))
         }
 

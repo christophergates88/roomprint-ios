@@ -125,6 +125,8 @@ struct ExportView: View {
                     Text("Spreadsheet")
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Color.rpGround.ignoresSafeArea())
             .navigationTitle("Export")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

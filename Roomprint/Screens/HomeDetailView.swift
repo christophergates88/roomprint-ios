@@ -333,9 +333,11 @@ struct HomeDetailView: View {
             home.lossCause = "Fire"
             later { showClaim = true }
         case "pdf":
-            let report = ReportData(home: home, includePhotos: true)
-            if let url = try? PDFExporter.writePDF(report, password: nil) {
-                later { demoPDF = IdentifiedURL(url: url) }
+            later {
+                let report = ReportData(home: home, includePhotos: true)
+                if let url = try? PDFExporter.writePDF(report, password: nil) {
+                    demoPDF = IdentifiedURL(url: url)
+                }
             }
         default:
             break
@@ -393,13 +395,14 @@ struct HomeHero: View {
                     .frame(width: 8, height: 8)
                 Text(readiness.headline)
                     .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
                 Spacer(minLength: 4)
                 if home.needsReviewCount > 0 {
                     StatusChip(text: "\(home.needsReviewCount) to fix", kind: .onInk)
                 }
-                if home.coverageGap > 0 {
-                    StatusChip(text: "Over coverage", symbol: "exclamationmark.shield.fill", kind: .onInk)
-                }
+                Text("Details")
+                    .font(.caption.weight(.semibold))
+                    .opacity(0.7)
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.bold))
                     .opacity(0.55)

@@ -221,6 +221,7 @@ struct RoomDetailView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
         .scrollContentBackground(.hidden)
         .contentMargins(.bottom, 20, for: .scrollContent)
     }

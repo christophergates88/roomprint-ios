@@ -140,12 +140,12 @@ struct ScanView: View {
                     .frame(height: 250)
                     .background(LinearGradient(colors: [.rpInk, .rpInkDeep], startPoint: .top, endPoint: .bottom))
                     .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                    .overlay(alignment: .topLeading) {
+                    .overlay(alignment: .top) {
                         HStack(spacing: 6) {
                             Circle().fill(Color.rpSignal).frame(width: 7, height: 7)
-                            SpecLabel("Scan · \(room.name)", color: Color.rpPaper.opacity(0.8))
+                            SpecLabel("Scan · \(room.name)", color: Color.rpPaper.opacity(0.85))
                         }
-                        .padding(18)
+                        .padding(.top, 14)
                     }
 
                 Text("Film the room once.\nWe list what's in it.")
@@ -202,9 +202,9 @@ struct ScanView: View {
                 }
             }
             .padding(.horizontal, 18)
-            .padding(.top, 8)
+            .padding(.top, 22)
             .padding(.bottom, 8)
-            .background(Color.rpGround.opacity(0.94))
+            .background(BottomFade())
         }
     }
 
@@ -221,13 +221,13 @@ struct ScanView: View {
                 .frame(maxWidth: .infinity)
                 .background(LinearGradient(colors: [.rpInk, .rpInkDeep], startPoint: .top, endPoint: .bottom))
                 .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                .overlay(alignment: .bottomLeading) {
+                .overlay(alignment: .top) {
                     if !previews.isEmpty {
-                        SpecLabel("\(frameCount) sharp frames", color: Color.rpPaper.opacity(0.85))
+                        SpecLabel("\(frameCount) sharp frames", color: Color.rpPaper.opacity(0.9))
                             .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(Color.black.opacity(0.35), in: Capsule())
-                            .padding(14)
+                            .padding(.vertical, 5)
+                            .background(Color.black.opacity(0.4), in: Capsule())
+                            .padding(.top, 12)
                     }
                 }
 

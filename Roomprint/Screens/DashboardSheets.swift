@@ -254,7 +254,7 @@ struct SearchView: View {
     let onOpen: (Item) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
-    @FocusState private var focused: Bool
+    @State private var searching = false
 
     private var results: [Item] {
         let words = query.trimmed.split(separator: " ").map(String.init)
@@ -296,28 +296,10 @@ struct SearchView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Color.rpGround)
-            .safeAreaInset(edge: .top) {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Items, brands, serial numbers", text: $query)
-                        .focused($focused)
-                        .submitLabel(.search)
-                        .autocorrectionDisabled()
-                    if !query.isEmpty {
-                        Button { query = "" } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
-                        }
-                        .accessibilityLabel("Clear")
-                    }
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .background(Color.rpCard, in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.rpHairline, lineWidth: 1))
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(Color.rpGround)
-            }
+            .searchable(text: $query, isPresented: $searching,
+                        placement: .navigationBarDrawer(displayMode: .always),
+                        prompt: "Items, brands, serial numbers")
+            .autocorrectionDisabled()
             .navigationTitle("Search \(home.name)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -329,7 +311,7 @@ struct SearchView: View {
                 if Demo.isOn {
                     query = "dell"
                 } else {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { focused = true }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { searching = true }
                 }
             }
         }

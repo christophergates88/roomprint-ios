@@ -161,7 +161,7 @@ enum Demo {
                 item.createdAt = now.addingTimeInterval(-Double(index) * 60 - Double(order) * 3600)
                 context.insert(item)
                 item.room = room
-                if let pair = photo(sample.symbol, tone: order).storagePair() {
+                if let pair = photo(sample.symbol, tone: order, hue: ItemKind.guess(sample.name).hue).storagePair() {
                     let picture = ItemPhoto(data: pair.data, thumb: pair.thumb, kind: .item)
                     context.insert(picture)
                     picture.item = item
@@ -199,7 +199,8 @@ enum Demo {
 
     static func scanFrames() -> [ScanFrame] {
         scanSamples.enumerated().compactMap { index, pair in
-            guard let jpeg = photo(pair.0.symbol, tone: 1).jpegData(compressionQuality: 0.8) else { return nil }
+            guard let jpeg = photo(pair.0.symbol, tone: 1, hue: ItemKind.guess(pair.0.name).hue)
+                .jpegData(compressionQuality: 0.8) else { return nil }
             return ScanFrame(index: index, time: Double(index) * 1.5, jpeg: jpeg)
         }
     }
@@ -207,15 +208,21 @@ enum Demo {
     // MARK: Sample photos
 
     /// A clean product-style tile: the item's symbol on a soft studio gradient.
-    static func photo(_ symbol: String, tone: Int) -> UIImage {
-        let tones: [(UIColor, UIColor)] = [
+    static func photo(_ symbol: String, tone: Int, hue: Double? = nil) -> UIImage {
+        var tones: [(UIColor, UIColor)] = [
             (UIColor(red: 0.96, green: 0.94, blue: 0.89, alpha: 1), UIColor(red: 0.88, green: 0.85, blue: 0.78, alpha: 1)),
             (UIColor(red: 0.93, green: 0.95, blue: 0.97, alpha: 1), UIColor(red: 0.80, green: 0.85, blue: 0.90, alpha: 1)),
             (UIColor(red: 0.97, green: 0.93, blue: 0.91, alpha: 1), UIColor(red: 0.90, green: 0.82, blue: 0.78, alpha: 1)),
             (UIColor(red: 0.93, green: 0.96, blue: 0.93, alpha: 1), UIColor(red: 0.80, green: 0.88, blue: 0.82, alpha: 1))
         ]
+        var ink = UIColor(red: 22 / 255, green: 38 / 255, blue: 58 / 255, alpha: 0.88)
+        if let hue {
+            // The same colour family the app uses for this kind of thing.
+            tones = [(UIColor(hue: hue, saturation: 0.12, brightness: 0.98, alpha: 1),
+                      UIColor(hue: hue, saturation: 0.26, brightness: 0.88, alpha: 1))]
+            ink = UIColor(hue: hue, saturation: 0.55, brightness: 0.40, alpha: 1)
+        }
         let (top, bottom) = tones[abs(tone) % tones.count]
-        let ink = UIColor(red: 22 / 255, green: 38 / 255, blue: 58 / 255, alpha: 0.88)
         let size = CGSize(width: 640, height: 640)
         let format = UIGraphicsImageRendererFormat.default()
         format.scale = 1

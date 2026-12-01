@@ -250,9 +250,9 @@ struct PaywallView: View {
                     .foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 18)
-                .padding(.top, 8)
+                .padding(.top, 22)
                 .padding(.bottom, 8)
-                .background(Color.rpGround.opacity(0.94))
+                .background(BottomFade())
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

@@ -40,8 +40,8 @@ shoot picker 9
 shoot scan 10
 shoot working 10
 shoot review 10
-shoot search 9
-shoot pdf 12
+shoot search 10
+shoot pdf 14
 # Keep the PDF the app just made: it becomes the sample record on getroomprint.com.
 DATA="$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data 2>/dev/null)"
 find "$DATA/tmp" -maxdepth 1 -name '*.pdf' -exec cp {} ci/shots/sample-record.pdf \; 2>/dev/null
@@ -55,5 +55,9 @@ xcrun simctl ui "$UDID" appearance dark || true
 shoot home-dark 8
 shoot room-dark 9
 shoot review-dark 10
+# Any crash reports from this run, for the results branch.
+mkdir -p ci/crashes
+find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 2 -iname 'Roomprint*' -mmin -60 -exec cp {} ci/crashes/ \; 2>/dev/null
+ls ci/crashes
 xcrun simctl shutdown "$UDID" || true
 ls -la ci/shots

@@ -208,6 +208,19 @@ extension View {
     }
 }
 
+/// Fades page content out behind a bottom button bar.
+struct BottomFade: View {
+    var body: some View {
+        LinearGradient(stops: [
+            .init(color: Color.rpGround.opacity(0), location: 0),
+            .init(color: Color.rpGround.opacity(0.92), location: 0.35),
+            .init(color: Color.rpGround, location: 1)
+        ], startPoint: .top, endPoint: .bottom)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
+}
+
 // MARK: - Buttons
 
 /// The red, filled, full-width action. One per screen.
@@ -521,6 +534,7 @@ struct ItemKind {
     private static let table: [(words: [String], symbol: String, hue: Double)] = [
         (["life jacket", "life vest"], "lifepreserver.fill", outdoor),
         (["pressure washer", "power washer"], "wrench.and.screwdriver.fill", tools),
+        (["hair dryer", "styling tools"], "wind", appliance),
         (["refrigerator", "fridge"], "refrigerator.fill", appliance),
         (["freezer"], "snowflake", appliance),
         (["dishwasher"], "dishwasher.fill", appliance),
@@ -566,7 +580,8 @@ struct ItemKind {
           "toaster", "appliances", "pantry", "food"], "fork.knife", kitchen),
         (["clothing", "clothes", "shirt", "jacket", "coat", "dress", "suit", "handbag", "purse", "bag"], "tshirt.fill", wear),
         (["shoe", "boot", "sneaker"], "shoeprints.fill", wear),
-        (["towel", "linen", "bedding", "pillow", "blanket", "toiletr", "cosmetic"], "bed.double", wear),
+        (["towel", "linen", "bedding", "pillow", "blanket", "sheets"], "square.stack.fill", wear),
+        (["toiletr", "cosmetic", "makeup", "perfume"], "drop.fill", wear),
         (["luggage", "suitcase"], "suitcase.fill", wear),
         (["toy", "stroller", "car seat", "children"], "teddybear.fill", wear),
         (["mower", "lawn", "garden", "plant", "planter", "hose"], "leaf.fill", outdoor),
