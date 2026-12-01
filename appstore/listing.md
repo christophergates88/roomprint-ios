@@ -42,8 +42,11 @@ Everything App Store Connect asks for, in the order it asks. Edit freely; nothin
 > ADD THE REST
 > Snap one-off items with the camera, or type them in. Point the label scanner at a sticker and the model and serial numbers drop into the right fields.
 >
+> KNOW IT WILL HOLD UP
+> Claim Readiness scores your record from 0 to 100: rooms filmed, proof behind the value, photos, and a current copy kept off your phone. One tap shows the next step that raises it, like the room you haven't filmed or the serial worth snapping.
+>
 > KEEP PROOF
-> Attach receipts and close-ups. Items with proof are marked so you can see at a glance what's documented.
+> Scan a serial label or snap a receipt right on the item. Items with proof are marked so you can see at a glance what's documented. Search finds any item, brand or serial number in seconds.
 >
 > EXPORT A CLAIM-READY RECORD
 > One tap makes a clean PDF of your whole home — every room, every item, photos, values and totals — the way an adjuster wants to see it. Keep a copy somewhere safe and share it with your agent.
@@ -70,7 +73,7 @@ Everything App Store Connect asks for, in the order it asks. Edit freely; nothin
 
 **What's New in This Version**
 
-> First release. Film a room, approve the list, check your coverage, export a claim-ready PDF.
+> First release. Film a room, approve the list, see your Claim Readiness score and the next step that raises it, check your coverage, and export a claim-ready PDF.
 
 ## In-app purchases
 
