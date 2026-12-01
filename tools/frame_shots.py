@@ -4,7 +4,7 @@
 Usage: python3 tools/frame_shots.py <raw-dir> <out-dir>
 
 Raw files come from CI (ci-results branch, shots/*.png, 1320 x 2868). Output is 1320 x 2868 PNG, the
-size App Store Connect takes for the 6.9-inch display: navy background, a bold caption, the screen below.
+size App Store Connect takes for the 6.9-inch display: blueprint ink background, a bold caption, the screen below.
 Needs Pillow and the Inter Display font (any bold sans works; set RP_FONT to a .ttf/.otf path).
 """
 import os
@@ -12,21 +12,21 @@ import sys
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 W, H = 1320, 2868
-NAVY = (22, 38, 58)
-NAVY_2 = (30, 50, 73)
-VELLUM = (243, 238, 226)
-MIST = (201, 210, 221)
+NAVY = (16, 36, 63)       # Blueprint ink, as in the app
+NAVY_2 = (10, 24, 48)
+VELLUM = (244, 239, 228)
+MIST = (190, 202, 218)
 RECORD = (229, 83, 61)
 
 # (raw file, output name, headline, subline) in App Store order: the first three matter most.
 SHOTS = [
     ("review.png", "01-film-a-room.png", "Film a room.\nGet the list.", "Every item named and valued. You approve it."),
-    ("home.png", "02-whole-home.png", "Know what your\nhome holds.", "Every room, every item, one total."),
-    ("coverage.png", "03-covered.png", "Are you\ncovered?", "See your record against your policy."),
+    ("home.png", "02-whole-home.png", "Know it'll\nhold up.", "Claim Readiness and the next step, at a glance."),
+    ("readiness.png", "03-readiness.png", "One score.\nOne next step.", "See exactly what makes your record claim-ready."),
     ("pdf.png", "04-claim-ready.png", "A claim-ready\nrecord.", "One tap to the PDF your insurer asks for."),
     ("room.png", "05-proof.png", "Proof for\nevery item.", "Photos, brands, serial numbers, receipts."),
-    ("scan.png", "06-walkthrough.png", "One slow\nwalkthrough.", "30 seconds to 3 minutes a room."),
-    ("homes.png", "07-every-home.png", "Every place\nyou own.", "House, rental, lake house. All private on your iPhone."),
+    ("coverage.png", "06-covered.png", "Are you\ncovered?", "See your record against your policy."),
+    ("search.png", "07-find-anything.png", "Find anything\nin seconds.", "Search every item, brand and serial number."),
 ]
 
 
@@ -56,11 +56,20 @@ def frame(raw_path, out_path, headline, subline):
     shot = Image.open(raw_path).convert("RGB")
     canvas = Image.new("RGB", (W, H), NAVY)
     draw = ImageDraw.Draw(canvas)
-    # Soft lighter band behind the screen.
+    # Ink gradient with the app's drafting grid.
     for y in range(H):
-        t = max(0.0, (y - 500) / (H - 500))
+        t = y / H
         c = tuple(int(NAVY[i] + (NAVY_2[i] - NAVY[i]) * t) for i in range(3))
         draw.line([(0, y), (W, y)], fill=c)
+    grid = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    g = ImageDraw.Draw(grid)
+    step = 44
+    for i, x in enumerate(range(0, W + 1, step)):
+        g.line([(x, 0), (x, H)], fill=(255, 255, 255, 26 if i % 4 == 0 else 12), width=2 if i % 4 == 0 else 1)
+    for i, y in enumerate(range(0, H + 1, step)):
+        g.line([(0, y), (W, y)], fill=(255, 255, 255, 26 if i % 4 == 0 else 12), width=2 if i % 4 == 0 else 1)
+    canvas.paste(grid, (0, 0), grid)
+    draw = ImageDraw.Draw(canvas)
 
     # Caption.
     x0, y = 96, 128

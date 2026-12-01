@@ -6,7 +6,8 @@ import UIKit
 ///
 /// Launch with `-RPDemo` and the app uses an in-memory store (nothing is saved, real records are never
 /// touched) filled with a sample home. `-RPScreen <name>` opens a screen on its own:
-/// homes, home, room, scan, review, pdf, export, paywall, settings, onboarding.
+/// home, readiness, room, empty-room, picker, scan, working, review, search, pdf, export, coverage, claim,
+/// paywall, settings, onboarding.
 /// App Store users can't pass launch arguments, so this never shows for them.
 enum Demo {
     static let isOn: Bool = ProcessInfo.processInfo.arguments.contains("-RPDemo")
@@ -17,6 +18,15 @@ enum Demo {
         guard let i = args.firstIndex(of: "-RPScreen"), i + 1 < args.count else { return "home" }
         return args[i + 1].replacingOccurrences(of: "-dark", with: "")
     }()
+
+    /// onboarding, onboarding2, onboarding3: which intro page to open on.
+    static var onboardingPage: Int {
+        switch screen {
+        case "onboarding2": return 1
+        case "onboarding3": return 2
+        default: return 0
+        }
+    }
 
     // MARK: Sample home
 

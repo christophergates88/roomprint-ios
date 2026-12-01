@@ -86,11 +86,13 @@ one-offs. Frames are processed and not stored.
 
 | Screen | What it does |
 | --- | --- |
-| Welcome | Three short intro pages |
-| Homes | Your homes with their total value |
-| Home | Big total, "need proof" count, grid of rooms |
-| Room | Items with photos and values; **Scan room** films a walkthrough and lists everything; Snap/Add for one-offs |
-| Item | Photos, name, value, quantity; More details holds brand, model, serial, price paid, purchase date, receipt, notes |
+| Welcome | Three animated intro pages on ink (scan tags, readiness ring, the record) |
+| Home (opens first) | The home that was open last. Title switches homes. Value, **Claim Readiness** ring (0–100), the **Next step** card, rooms with completeness bars, where the value is, Protect tools (coverage, save a copy, fix list, claim mode). Floating **Scan a room** button |
+| Claim Readiness | The score's parts (rooms 30, proof by value 25, named and valued 15, photos 15, current copy off the phone 10, added to in 6 months 5) and every step that raises it, biggest gain first (`App/Readiness.swift`) |
+| Scan a room | Which room you're in; unfilmed rooms flagged; add a room on the spot |
+| Search | Every item by name, brand, model, serial or note |
+| Room | Value and completeness header, filters (Newest, Most valuable, Needs proof), touch-and-hold to move to another room or duplicate, often-missed chips; Scan / Snap / Add bar |
+| Item | Photos, name, value, quantity, **Proof** (scan serial label, snap receipt) up front; More details holds brand, model, serial, price paid, purchase date, receipt, notes |
 | Label scanner | Reads text from a model or serial sticker on the phone and drops it into the right field |
 | Export | Branded PDF (optional password with Pro) and CSV spreadsheet (Pro) |
 | AI consent | Before the first scan: what is sent, to whom, what happens to it; Allow or Not now (Guideline 5.1.2(i)) |
@@ -107,6 +109,7 @@ one-offs. Frames are processed and not stored.
 - `docs` – getroomprint.com: home page, privacy policy, support page, sample record (served by GitHub Pages)
 - `appstore` – the App Store listing text, the resubmission steps, and marketing screenshots
 - `tools` – CI scripts and the screenshot framer
-- `Roomprint/App/Demo.swift` – demo mode for screenshots: launch with `-RPDemo -RPScreen home|room|scan|review|pdf|export|homes|onboarding` (in-memory, never touches real records)
+- `Roomprint/App/Theme.swift` – the Blueprint design system (colours, grid, cards, buttons, ring, item tiles); `Illustrations.swift` – viewfinder and onboarding art
+- `Roomprint/App/Demo.swift` – demo mode for screenshots: launch with `-RPDemo -RPScreen home|readiness|room|empty-room|picker|scan|working|review|search|pdf|export|coverage|claim|paywall|settings|onboarding` (in-memory, never touches real records)
 
 Requires iOS 17 or later. iPhone only, portrait.

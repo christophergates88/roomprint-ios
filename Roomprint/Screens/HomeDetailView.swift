@@ -277,7 +277,9 @@ struct HomeDetailView: View {
         }
         .buttonStyle(SignalButtonStyle(fullWidth: false))
         .frame(maxWidth: .infinity)
+        .padding(.top, 20)
         .padding(.bottom, 6)
+        .background(BottomFade())
     }
 
     // MARK: Actions

@@ -3,7 +3,7 @@ import SwiftUI
 /// Three pages on ink: film a room, know you're covered, ready when you need it.
 struct OnboardingView: View {
     var onDone: () -> Void
-    @State private var page = 0
+    @State private var page = Demo.isOn ? Demo.onboardingPage : 0
 
     private struct Page {
         let eyebrow: String

@@ -27,7 +27,7 @@ struct RootView: View {
     @State private var locked = true
 
     private var showOnboarding: Bool {
-        Demo.isOn ? Demo.screen == "onboarding" : !didOnboard
+        Demo.isOn ? Demo.screen.hasPrefix("onboarding") : !didOnboard
     }
 
     var body: some View {

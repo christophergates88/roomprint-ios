@@ -32,6 +32,8 @@ shoot() {
   xcrun simctl io "$UDID" screenshot --type=png "ci/shots/$name.png" >/dev/null 2>&1 && echo "$(date -u +%T) shot: $name"
 }
 shoot onboarding 7
+shoot onboarding2 7
+shoot onboarding3 7
 shoot home 8
 shoot readiness 9
 shoot room 9

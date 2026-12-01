@@ -139,7 +139,7 @@ struct Readiness {
         if let top = provable ?? unproven.first, total > 0 {
             out.append(Step(id: "proof-top",
                             title: "Add proof: \(top.displayName)",
-                            detail: "\(Money.string(top.totalValue)) with no serial or receipt. Snap its label; it takes seconds.",
+                            detail: "\(Money.string(top.totalValue)) with no serial or receipt yet. Either one proves it; it takes seconds.",
                             symbol: "barcode.viewfinder", gain: points(25 * top.totalValue / total), action: .item(top)))
             if unproven.count > 1 {
                 let rest = unproven.filter { $0 !== top }.reduce(0) { $0 + $1.totalValue }

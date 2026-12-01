@@ -286,7 +286,9 @@ struct RoomDetailView: View {
             circleButton("plus", label: "Add an item by hand", action: startAdd)
         }
         .padding(.horizontal, 18)
+        .padding(.top, 20)
         .padding(.bottom, 6)
+        .background(BottomFade())
     }
 
     private func circleButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
